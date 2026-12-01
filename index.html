@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trans-ARM: Active Scene Updating for Sequential Grasping of Transparent Objects in Clutter</title>
+<meta name="description" content="A dual-arm system that keeps one object-labeled Gaussian scene up to date while it removes transparent objects from a cluttered bin, from wrist RGB images only.">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="static/style.css?v=20261201p">
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="kicker">Under review</p>
+    <h1>Trans-ARM: Active Scene Updating for Sequential Grasping of Transparent Objects in Clutter</h1>
+    <p class="expansion">Trans-ARM stands for Transparent-object Active Robot Manipulation.</p>
+    <p class="authors">Anonymous Authors</p>
+    <p class="note">Author names and affiliations are withheld for double-anonymous review.</p>
+    <nav class="links" aria-label="Sections">
+      <a class="btn" href="#problem">Problem</a>
+      <a class="btn" href="#method">How it works</a>
+      <a class="btn" href="#results">Results</a>
+      <a class="btn" href="#more">More experiments</a>
+      <span class="btn disabled" title="Released after review">Paper and code after review</span>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="wrap" id="video">
+  <div class="grid three demos">
+    <figure><video autoplay muted loop playsinline preload="metadata" src="static/video/demo/demo_gray_big_bin.mp4"></video><figcaption>Gray bin</figcaption></figure>
+    <figure><video autoplay muted loop playsinline preload="metadata" src="static/video/demo/demo_gray_small_bin.mp4"></video><figcaption>Small gray bin</figcaption></figure>
+    <figure><video autoplay muted loop playsinline preload="metadata" src="static/video/demo/demo_white_bin.mp4"></video><figcaption>White bin</figcaption></figure>
+  </div>
+  <p class="tagline">Two arms empty a bin of transparent objects from wrist RGB images alone. While one arm carries an object away, the other looks at what changed.</p>
+  <p class="caption">Three runs without an operator. Nobody removes an object after a failed grasp. 24&times; speed.</p>
+</section>
+
+<section class="wrap" id="problem">
+  <p class="kicker">The problem</p>
+  <h2>After every pick, the robot has to decide what is still true</h2>
+  <div class="grid three">
+    <div class="card">
+      <h3>Seen through</h3>
+      <p>A camera sees a transparent object and whatever lies behind it at the same time.</p>
+    </div>
+    <div class="card">
+      <h3>Changed by every pick</h3>
+      <p>A pick can shift a neighbor or split what looked like one object into two.</p>
+    </div>
+    <div class="card accent">
+      <h3>One scene, kept up to date</h3>
+      <p>Trans-ARM keeps one object-labeled scene and changes only what the pick and a few new images say has changed.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="highlights">
+  <div class="wrap">
+    <div class="stats">
+      <div class="stat"><span class="num">4.75</span><span class="lab">of six objects lifted in a row before the first failed lift, on the robot<small>2.90 with random or information-gain view ranking</small></span></div>
+      <div class="stat"><span class="num">23 / 24</span><span class="lab">clearly displaced neighbor observations that kept their identity at the next grasp decision<small>20 real-robot trials</small></span></div>
+      <div class="stat"><span class="num">80.4%</span><span class="lab">of objects delivered in dense simulation scenes<small>22.9% for the strongest prior system</small></span></div>
+      <div class="stat"><span class="num">RGB only</span><span class="lab">two wrist cameras and no depth sensor<small>six views at the start, three after each pick</small></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="method">
+  <p class="kicker">How it works</p>
+  <h2>Four decisions around one scene</h2>
+
+  <div class="stepblock">
+    <div class="stephead"><span class="step">1</span><h3>Update the scene object by object</h3></div>
+    <p class="lead">Every object carries its own label. A picked object is deleted, a moved one is re-posed from its own shape, and a newly separated one gets a label of its own. Earlier images still supervise the scene outside the regions marked as changed.</p>
+    <img src="static/img/update.jpg" alt="Update after a pick. The picked object is removed, moved objects are re-modeled, newly separable objects are added, and earlier images are masked where the scene changed." loading="lazy">
+  </div>
+
+  <div class="stepblock">
+    <div class="stephead"><span class="step">2</span><h3>Look while the other arm carries</h3></div>
+    <p class="lead">The observing arm takes one view during transport. The scene is updated from it, and two return views are chosen from the updated scene.</p>
+    <img class="narrowfig" src="static/img/views_example.jpg" alt="The scene after a pick, the return view chosen by our ranking at 40 degrees, and the return view chosen by random ranking at 55 degrees, toward the same next object." loading="lazy">
+    <p class="caption">Toward the same next object, our ranking chose a lower view than random ranking. The grasp that followed succeeded.</p>
+  </div>
+
+  <div class="stepblock">
+    <div class="stephead"><span class="step">3</span><h3>Remove what rests on or inside others first</h3></div>
+    <p class="lead">Leaning objects go before their supports, and contents before their containers. Support is read from the reconstructed geometry, containment from a vision&ndash;language model.</p>
+    <img src="static/img/order.jpg" alt="A cup leans on a bottle. The leaning cup is taken first, and the bottle that supported it is taken next." loading="lazy">
+  </div>
+
+  <div class="stepblock">
+    <div class="stephead"><span class="step">4</span><h3>Grasp the rim even when the opening looks blocked</h3></div>
+    <p class="lead">Background seen through the wall fills the opening of a cup with false surfaces. The rim is estimated from the walls below it, which are reconstructed more reliably.</p>
+    <img src="static/img/grasp.jpg" alt="Grasp generation for hollow objects from reconstructed walls." loading="lazy">
+  </div>
+
+  <details>
+    <summary>Full system diagram and identity tracking</summary>
+    <figure>
+      <img src="static/img/overview.jpg" alt="System overview from the initial reconstruction to the update after a pick." loading="lazy">
+      <figcaption>One cycle of the system. The scene is reconstructed once from six wrist views and then updated after every pick.</figcaption>
+    </figure>
+    <figure class="mid">
+      <img src="static/img/tracking.jpg" alt="Identity association across views before a grasp and across picks after it." loading="lazy">
+      <figcaption>Identities are associated across views before a grasp and carried across picks from images taken at the same pose.</figcaption>
+    </figure>
+  </details>
+</section>
+
+<section class="wrap" id="results">
+  <p class="kicker">Results on the robot</p>
+  <h2>More objects in a row before the first failure</h2>
+
+  <div class="row">
+    <div class="text">
+      <p>Twenty layouts of six transparent objects. Three variants differ only in how views are ranked.</p>
+      <div class="duo">
+        <div class="stat"><span class="num">4.75</span><span class="lab">objects lifted in a row before the first failed lift with Trans-ARM</span></div>
+        <div class="stat"><span class="num dim">2.90</span><span class="lab">with random or information-gain ranking</span></div>
+      </div>
+    </div>
+    <div class="media">
+      <img class="small" src="static/img/kcurve.jpg" alt="Share of layouts in which the first k attempts all succeeded." loading="lazy">
+      <p class="caption">Share of layouts in which the first <i>k</i> attempts all lifted their target.</p>
+    </div>
+  </div>
+
+  <div class="group">
+    <p class="lead"><b>Every trial, side by side.</b> One layout per clip, the three rankings next to each other.</p>
+    <div class="player" data-clips="main"></div>
+  </div>
+
+  <details>
+    <summary>Table of real-robot results</summary>
+    <div class="tablewrap mid">
+      <table>
+        <caption>Percent. CS: objects lifted in a row before the first failed lift. OSR: objects delivered.</caption>
+        <thead><tr><th>Layout</th><th>Method</th><th>CS</th><th>OSR</th><th>First pick</th></tr></thead>
+        <tbody>
+          <tr><td rowspan="4">Dense</td><td>GraspNeRF</td><td>0.0</td><td>8.3</td><td>0.0</td></tr>
+          <tr><td>Trans-ARM (random)</td><td>43.3</td><td>65.0</td><td>100.0</td></tr>
+          <tr><td>Trans-ARM (FisherRF)</td><td>50.0</td><td>70.0</td><td>80.0</td></tr>
+          <tr class="ours"><td>Trans-ARM</td><td>65.0</td><td>83.3</td><td>100.0</td></tr>
+          <tr><td rowspan="4">Nested</td><td>GraspNeRF</td><td>1.7</td><td>6.7</td><td>10.0</td></tr>
+          <tr><td>Trans-ARM (random)</td><td>53.3</td><td>75.0</td><td>80.0</td></tr>
+          <tr><td>Trans-ARM (FisherRF)</td><td>46.7</td><td>73.3</td><td>90.0</td></tr>
+          <tr class="ours"><td>Trans-ARM</td><td>93.3</td><td>93.3</td><td>100.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+<section class="wrap" id="disturbance">
+  <p class="kicker">When a pick disturbs a neighbor</p>
+  <h2>The scene follows objects that move</h2>
+
+  <div class="prose">
+    <p>In the main trials a remaining object was seen displaced in 24 of 300 observations. The scene held it at its new place in <b>all 24</b> and under its <b>previous identity in 23</b>.</p>
+    <p>A leaning bottle falls when its support is lifted. The update re-models it, and a later pick lifts it.</p>
+  </div>
+  <div class="grid two">
+    <div>
+      <div class="slot" data-video="static/video/real_L6_disturbance.mp4" data-poster="static/img/poster_L6_disturbance.jpg" data-label="A leaning bottle falls when its support is removed"></div>
+      <p class="caption"><b>1.</b> The bottle falls.</p>
+    </div>
+    <div>
+      <div class="slot" data-video="static/video/real_L6_subsequent_lift.mp4" data-poster="static/img/poster_L6_lift.jpg" data-label="The fallen bottle is lifted by the next pick"></div>
+      <p class="caption"><b>2.</b> A later pick lifts it.</p>
+    </div>
+  </div>
+
+  <div class="group">
+    <h3>What each part of the update does</h3>
+    <p class="lead">In simulation one object is moved by 6 to 8 cm while another is removed. With the full update it kept its label in <b>17 of 19</b> scenes, without re-posing in 9.</p>
+    <div class="tablewrap mid">
+      <table>
+          <caption>Object moved upright, 19 scenes.</caption>
+          <thead><tr><th></th><th>Trans-ARM</th><th>No re-pose</th><th>Neither</th></tr></thead>
+          <tbody>
+            <tr><td>Rendered (%)</td><td class="b">99.9</td><td>84.3</td><td>28.4</td></tr>
+            <tr><td>Depth error (cm)</td><td class="b">3.7</td><td>10.4</td><td>17.8</td></tr>
+            <tr><td>Label kept</td><td class="b">17</td><td>9</td><td>7</td></tr>
+            <tr><td>Delivered</td><td class="b">16</td><td>13</td><td>8</td></tr>
+            <tr><td>Kept and delivered</td><td class="b">15</td><td>7</td><td>6</td></tr>
+          </tbody>
+        </table>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="order">
+  <p class="kicker">Removal order</p>
+  <h2>Fewer neighbors knocked over</h2>
+  <div class="group">
+    <h3>Leaning objects before their supports</h3>
+    <p class="lead">Neighbor disturbed in <b>6 of 20 trials</b>, against 18 with highest-first. Both delivered in 12 against 3.</p>
+    <div class="player mid" data-clips="lean"></div>
+  </div>
+  <div class="group">
+    <h3>Contents before the container</h3>
+    <p class="lead">One object sits inside a transparent container.</p>
+    <div class="player mid" data-clips="contain"></div>
+  </div>
+</section>
+
+<section class="wrap" id="views">
+  <p class="kicker">Views after each pick</p>
+  <h2>Return views keep the robot grasping</h2>
+  <div class="group">
+    <p class="lead">Two, one or no return views, with the retake and the transport view always kept. <b>33, 22 and 19 of 36</b> objects lifted.</p>
+    <div class="player" data-clips="viewnum"></div>
+  </div>
+</section>
+
+<section class="wrap" id="more">
+  <p class="kicker">Beyond six objects</p>
+  <h2>Ten objects per bin, and metal cans among the glass</h2>
+  <div class="group">
+    <h3>Ten transparent objects</h3>
+    <p class="lead"><b>88 of 100</b> delivered over five layouts with two trials each.</p>
+    <div class="player mid" data-clips="ten"></div>
+  </div>
+  <div class="group">
+    <h3>Mixed with metal cans</h3>
+    <p class="lead"><b>70 of 90</b> delivered over nine layouts, with one segmentation prompt added for the cans.</p>
+    <div class="player mid" data-clips="mix"></div>
+  </div>
+</section>
+
+<section class="wrap" id="simulation">
+  <p class="kicker">Simulation</p>
+  <h2>Against prior systems and other grasp generators</h2>
+  <div class="grid two eq">
+    <div>
+      <h3>Prior systems</h3>
+      <p class="lead">On held-out scenes Trans-ARM delivered <b>92.5%, 80.4% and 69.2%</b> of the objects. The strongest prior system delivered 44.2%, 22.9% and 17.9%.</p>
+      <div class="tablewrap">
+        <table>
+          <caption>Objects delivered (%).</caption>
+          <thead><tr><th>Method</th><th>Spaced</th><th>Dense</th><th>Nested</th></tr></thead>
+          <tbody>
+            <tr><td>NeuGrasp</td><td>28.3</td><td>5.4</td><td>4.6</td></tr>
+            <tr><td>GraspNeRF</td><td>16.7</td><td>12.1</td><td>11.7</td></tr>
+            <tr><td>TRAN-D</td><td>44.2</td><td>22.9</td><td>17.9</td></tr>
+            <tr class="ours"><td>Trans-ARM</td><td>92.5</td><td>80.4</td><td>69.2</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div>
+      <h3>Other grasp generators</h3>
+      <p class="lead">With a learned grasp generator on the same scene, delivery in dense scenes fell from <b>80.4%</b> to 35.0% and 28.7%.</p>
+      <div class="tablewrap">
+        <table>
+          <caption>Same scene, different grasp generator, dense scenes (%).</caption>
+          <thead><tr><th>Generator</th><th>Delivered</th><th>First pick</th></tr></thead>
+          <tbody>
+            <tr><td>SE(3)-DiffusionFields</td><td>35.0</td><td>32.5</td></tr>
+            <tr><td>Contact-GraspNet</td><td>28.7</td><td>45.0</td></tr>
+            <tr class="ours"><td>Trans-ARM</td><td>80.4</td><td>92.5</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="limitations">
+  <p class="kicker">Limitations</p>
+  <h2>What still fails</h2>
+  <ul>
+    <li><b>Contents that cannot be separated</b> get no label, so their container can be taken first.</li>
+    <li><b>Objects lying on their side</b> are re-modeled but rarely grasped.</li>
+    <li><b>After a failed grasp</b> the object was removed for the robot.</li>
+  </ul>
+  <p>In the main trials 14 of 120 objects were not delivered.</p>
+  <div class="player mid" data-clips="fail"></div>
+</section>
+
+<section class="wrap narrow" id="bibtex">
+  <p class="kicker">Citation</p>
+  <pre><code>@article{anonymous2026transarm,
+  title   = {Trans-ARM: Active Scene Updating for Sequential Grasping of
+             Transparent Objects in Clutter},
+  author  = {Anonymous},
+  note    = {Under review},
+  year    = {2026}
+}</code></pre>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap"><p>Anonymous project page for a submission under double-anonymous review.</p></div>
+</footer>
+
+<script src="static/clips.js?v=20261201p"></script>
+<script src="static/site.js?v=20261201p"></script>
+</body>
+</html>
